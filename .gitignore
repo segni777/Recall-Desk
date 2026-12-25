@@ -1,0 +1,5 @@
+raw/
+*.tmp
+*.db
+__pycache__/
+.venv/

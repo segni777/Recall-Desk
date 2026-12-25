@@ -1,0 +1,56 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>RecallDesk | Device recall review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#17364a;font:15px/1.45 system-ui}main,header div{max-width:1150px;margin:auto;padding:22px}header{background:#103247;color:white}header b{font-size:22px}header span{float:right;color:#8de6cf;margin-top:7px}h1{font-size:30px;margin:6px 0}p{margin:5px 0 18px}section,article,details{background:white;border:1px solid #dbe5ea;border-radius:10px;padding:16px}aside,nav{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}article,select,input{flex:1;min-width:168px}article b{display:block;font-size:30px;color:#087865}select,input,button{font:inherit;color:inherit;border:1px solid #bfd2da;border-radius:7px;padding:10px;background:white}button,summary{cursor:pointer}button:hover,summary:hover{color:#087865}h2{font-size:18px;margin:0 0 10px}#plot{display:flex;align-items:end;height:155px;gap:3px;border-bottom:1px solid #cad8df}.bar{flex:1;background:#afcbdd;display:flex;align-items:end}.bar i{background:#087865;width:100%}#axis{display:flex;justify-content:space-between;font-size:12px}small{color:#496373}summary{font-weight:600}details{margin:6px 0;padding:12px;overflow-wrap:anywhere}details div{padding:12px;border-top:1px solid #ddd;margin-top:10px}em{color:#ac4128;font-style:normal}a{color:#087865}footer{margin:25px 0}#more{width:100%}
+</style>
+<header><div><span>2021 – 2025</span><b>RecallDesk</b> &nbsp; / &nbsp; Hospital supply operations</div></header>
+<main><h1>Device recall review</h1><p>Group related notices for intake. Check every affected product individually.</p>
+<nav><select id="yr" aria-label="Report year"><option value="">All years</option><option>2025</option><option>2024</option><option>2023</option><option>2022</option><option>2021</option></select>
+<select id="scope" aria-label="Review filter"><option>All events</option><option>Includes Class I</option><option>Data exceptions</option><option>Multiple products</option></select>
+<select id="topic" aria-label="Text cluster"><option value="">All text clusters</option></select>
+<input id="query" placeholder="Firm, event or recall ID" aria-label="Search"><button id="reset">Reset</button></nav>
+<aside id="cards"></aside>
+<section><h2>Monthly intake volume</h2><small>Light blue = product notices · Green = grouped cases · Hover for exact counts</small><div id="plot"></div><div id="axis"></div></section>
+<h2 style="margin-top:24px">Review queue · largest groups first</h2>
+<p>Expand an event to see all related records. Search returns the full event. Cluster keywords are exploratory.</p>
+<div id="list"></div><button id="more">Show next 25</button>
+<footer>Source · <a href="https://open.fda.gov/apis/device/enforcement/">openFDA device enforcement reports</a> · Historical portfolio analysis. Verify notices with FDA and manufacturers. Do not use for medical decisions or live recall clearance.</footer></main>
+<script>
+const rows=/*DATA*/;
+const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('en-US'),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const groups=new Map();
+for(const r of rows){
+ const k=r.report_date+'|'+r.event_id;
+ if(!groups.has(k))groups.set(k,[]);
+ groups.get(k).push(r)
+}
+const all=[...groups.values()].sort((a,b)=>b.length-a.length||b[0].report_date.localeCompare(a[0].report_date));
+for(const t of [...new Set(rows.map(r=>r.topic))].sort())$('topic').add(new Option(t,t))
+let filtered,offset;
+function render(){
+ const year=$('yr').value,mode=$('scope').selectedIndex,t=$('topic').value,q=$('query').value.toLowerCase().trim();
+ filtered=all.filter(g=>{const r=g[0];return r.report_date.startsWith(year)&&(!t||t===r.topic)&&(!q||g.some(x=>(x.recalling_firm+' '+x.event_id+' '+x.recall_number).toLowerCase().includes(q)))&&[true,g.some(x=>x.classification==='Class I'),g.some(x=>x.exception),g.length>1][mode]});
+ let n=0,m=filtered.length,flags=0;
+ const bins=Array.from({length:year?12:60},()=>[0,0]);
+ for(const g of filtered){
+ const d=g[0].report_date,i=(year?0:(+d.slice(0,4)-2021)*12)+Number(d.slice(5,7))-1;
+ bins[i][0]+=g.length;bins[i][1]++;n+=g.length;flags+=g.filter(x=>x.exception).length}
+ $('cards').innerHTML=['Product notices','Grouped cases','Fewer case setups¹','Flagged records'].map((s,i)=>'<article>'+s+'<b>'+[fmt(n),fmt(m),n?((n-m)*100/n).toFixed(1)+'%':'—',flags][i]+'</b></article>').join('');
+ const max=Math.max(1,...bins.map(b=>b[0]));
+ $('plot').innerHTML=bins.map(([a,b],i)=>'<div class="bar" title="'+(year||2021+Math.floor(i/12))+'-'+(i%12+1)+' · '+a+' notices / '+b+' cases" style="height:'+100*a/max+'%"><i style="height:'+100*b/(a||1)+'%"></i></div>').join('');
+ $('axis').innerHTML=(year?'Jan Apr Jul Oct Dec':'2021 2022 2023 2024 2025').split(' ').map(x=>'<span>'+x+'</span>').join('');
+ $('axis').insertAdjacentHTML('afterend','');
+ $('list').textContent=m?'':'No matching events. Try another filter.';offset=0;page()
+}
+function page(){
+ for(const g of filtered.slice(offset,offset+25)){
+ const r=g[0],el=document.createElement('details');
+ el.innerHTML='<summary>'+r.report_date+' &nbsp; · &nbsp; #'+r.event_id+' &nbsp; '+esc(r.recalling_firm)+' · '+g.length+' notices '+(g.some(x=>x.exception)?'<em> · Check missing fields</em>':'')+(g.some(x=>x.classification==='Class I')?' · Class I present':'')+'</summary>';
+ el.ontoggle=()=>{if(el.open&&el.children.length===1)el.insertAdjacentHTML('beforeend','<small>'+esc(r.topic)+'</small>'+g.map(x=>'<div><b>'+esc(x.recall_number||'Missing recall ID')+' · '+esc(x.classification)+'</b> · Source row '+x.source_row+'<p>'+esc(x.product_description||'Description unavailable')+'</p>'+esc(x.reason_for_recall)+'</div>').join(''))};
+ $('list').append(el)}
+ offset+=25;$('more').hidden=offset>=filtered.length
+}
+$('cards').insertAdjacentHTML('afterend','<p><small>¹ Compared with opening a separate case per notice. Product checks remain unchanged. No measured labor savings.</small></p>');
+for(const el of document.querySelectorAll('select,input'))el.oninput=render;
+$('more').onclick=page;$('reset').onclick=()=>{document.querySelectorAll('select').forEach(s=>s.selectedIndex=0);$('query').value='';render()};render()
+</script></html>
